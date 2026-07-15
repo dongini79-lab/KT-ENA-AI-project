@@ -112,10 +112,6 @@ refresh_api_keys()
 # 로깅
 # ──────────────────────────────────────────────
 def setup_logging() -> logging.Logger:
-    log_dir = PROJECT_ROOT / "logs"
-    log_dir.mkdir(exist_ok=True)
-    log_file = log_dir / f"multiusers_{datetime.now().strftime('%Y%m%d')}.log"
-
     logger = logging.getLogger("multiusers_chatbot")
     logger.setLevel(logging.WARNING)
     logger.handlers.clear()
@@ -125,15 +121,27 @@ def setup_logging() -> logging.Logger:
         datefmt="%Y-%m-%d %H:%M:%S",
     )
 
-    file_handler = logging.FileHandler(log_file, encoding="utf-8")
-    file_handler.setLevel(logging.WARNING)
-    file_handler.setFormatter(formatter)
+    # Streamlit Cloud 등 읽기 전용 배포 환경에서는 파일 로그 생성이 실패할 수 있음
+    log_file: Path | None = None
+    for candidate_dir in (
+        PROJECT_ROOT / "logs",
+        Path(tempfile.gettempdir()) / "multiusers_logs",
+    ):
+        try:
+            candidate_dir.mkdir(parents=True, exist_ok=True)
+            log_file = candidate_dir / f"multiusers_{datetime.now().strftime('%Y%m%d')}.log"
+            file_handler = logging.FileHandler(log_file, encoding="utf-8")
+            file_handler.setLevel(logging.WARNING)
+            file_handler.setFormatter(formatter)
+            logger.addHandler(file_handler)
+            break
+        except OSError:
+            log_file = None
+            continue
 
     console_handler = logging.StreamHandler()
     console_handler.setLevel(logging.WARNING)
     console_handler.setFormatter(formatter)
-
-    logger.addHandler(file_handler)
     logger.addHandler(console_handler)
     logger.propagate = False
 
